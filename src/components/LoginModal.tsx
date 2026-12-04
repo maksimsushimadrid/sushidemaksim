@@ -931,8 +931,12 @@ export default function LoginModal({
 
             const res = await register(name, email, phone, password, tableRedirect);
             if (res.success) {
-                setMode('register-success');
-                showSuccess('VERIFICA TU EMAIL');
+                onClose();
+                showSuccess(
+                    res.promoCode
+                        ? `¡Bienvenido! Tu código de regalo: ${res.promoCode}`
+                        : '¡Cuenta creada con éxito! Ya estás dentro.'
+                );
             } else {
                 showError(res.error || 'Error al registrarse');
             }

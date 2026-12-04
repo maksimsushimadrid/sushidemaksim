@@ -32,7 +32,7 @@ interface AuthContextType {
         phone: string,
         password: string,
         redirectTo?: string
-    ) => Promise<{ success: boolean; error?: string }>;
+    ) => Promise<{ success: boolean; error?: string; promoCode?: string }>;
     logout: (redirectPath?: string) => void;
     updateProfile: (
         data: Partial<Pick<User, 'name' | 'email' | 'phone' | 'avatar' | 'birthDate'>>
@@ -111,8 +111,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             redirectTo?: string
         ) => {
             try {
-                await api.post('/auth/register', { name, email, phone, password, redirectTo });
-                return { success: true };
+                const data = await api.post('/auth/register', {
+                    name,
+                    email,
+                    phone,
+                    password,
+                    redirectTo,
+                });
+                if (data?.token) {
+                    localStorage.setItem('sushi_token', data.token);
+                    localStorage.setItem('sushi_logged_in', 'true');
+                    await queryClient.invalidateQueries({ queryKey: USER_QUERY_KEY });
+                    await queryClient.refetchQueries({ queryKey: USER_QUERY_KEY });
+                }
+                return { success: true, promoCode: data?.promoCode };
             } catch (error: unknown) {
                 return {
                     success: false,
@@ -121,7 +133,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 };
             }
         },
-        []
+        [queryClient]
     );
 
     const logout = useCallback(

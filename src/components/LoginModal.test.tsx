@@ -159,8 +159,8 @@ describe('LoginModal - Registration', () => {
         expect(screen.getByText('CREAR CUENTA')).toBeInTheDocument();
     });
 
-    it('submits the register form successfully', async () => {
-        mockRegister.mockResolvedValue({ success: true });
+    it('submits the register form successfully and logs user in immediately', async () => {
+        mockRegister.mockResolvedValue({ success: true, promoCode: 'NUEVO10-ABCDE' });
         const mockOnClose = vi.fn();
 
         render(<LoginModal isOpen={true} onClose={mockOnClose} initialMode="register" />);
@@ -188,11 +188,11 @@ describe('LoginModal - Registration', () => {
                 'Password123!',
                 undefined
             );
-            // Modal stays open and shows success screen
-            expect(mockOnClose).not.toHaveBeenCalled();
-            expect(mockSuccess).toHaveBeenCalledWith('VERIFICA TU EMAIL');
-            expect(screen.getByText(/debes activar tu cuenta/i)).toBeInTheDocument();
-            expect(screen.getByText('ENTENDIDO')).toBeInTheDocument();
+            // Glovo-style instant registration closes modal and shows welcome toast with promo code
+            expect(mockOnClose).toHaveBeenCalled();
+            expect(mockSuccess).toHaveBeenCalledWith(
+                '¡Bienvenido! Tu código de regalo: NUEVO10-ABCDE'
+            );
         });
     });
 

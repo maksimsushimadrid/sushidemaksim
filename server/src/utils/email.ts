@@ -793,19 +793,40 @@ export async function sendUnconfirmedReminderEmail(
 }
 
 /**
- * Send a welcome email with promo code to users who registered via Google OAuth.
- * No verification link needed — Google emails are already verified.
+ * Send a welcome email with promo code to newly registered users (Google OAuth or email).
+ * No verification link needed — accounts are active immediately.
  */
 export async function sendGoogleWelcomeEmail(
     to: string,
     name: string,
     promoCode: string,
     percent: number = 10,
-    loginToken?: string
+    loginToken?: string,
+    viaGoogle: boolean = true
 ): Promise<void> {
     const menuUrl = loginToken
-        ? `${config.frontendUrl}/menu?magicToken=${loginToken}&promoCode=${encodeURIComponent(promoCode)}`
+        ? `${config.frontendUrl}/menu?magicToken=${loginToken}${promoCode ? `&promoCode=${encodeURIComponent(promoCode)}` : ''}`
         : `${config.frontendUrl}/menu`;
+    const introText = viaGoogle
+        ? 'Tu cuenta ha sido creada con éxito a través de Google.'
+        : 'Tu cuenta ha sido creada con éxito.';
+    const giftText = promoCode
+        ? ' Como regalo de bienvenida, te dejamos un descuento exclusivo para tu primer pedido.'
+        : ' Ya puedes explorar nuestra carta y hacer tu primer pedido.';
+    const giftSection = promoCode
+        ? `
+      <!-- Welcome Gift Section -->
+      <div style="background: #FFF7ED; border: 2px dashed #ffedd5; border-radius: 20px; padding: 24px; margin-bottom: 32px;">
+        <p style="color: #c2410c; font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 8px;">TU REGALO (-${percent}%)</p>
+        <div style="color: #ea580c; font-size: 32px; font-weight: 900; margin-bottom: 8px;">${promoCode}</div>
+        <p style="color: #9a3412; font-size: 14px; font-weight: bold; margin: 0 0 4px;">
+          * Mínimo de pedido: <strong>20€</strong>
+        </p>
+        <p style="color: #9a3412; font-size: 14px; font-weight: bold; margin: 0;">
+          Válido solo durante <strong>7 días</strong>
+        </p>
+      </div>`
+        : '';
     const html = `
 <!DOCTYPE html>
 <html lang="es">
@@ -825,20 +846,9 @@ export async function sendGoogleWelcomeEmail(
     <div style="padding: 24px 20px; text-align: center;">
       <h2 style="color: #111827; margin: 0 0 16px; font-size: 28px; font-weight: 800; line-height: 1.2;">¡Bienvenido, ${name}!</h2>
       <p style="color: #4b5563; font-size: 16px; line-height: 1.6; margin: 0 0 32px;">
-        Tu cuenta ha sido creada con éxito a través de Google. Como regalo de bienvenida, te dejamos un descuento exclusivo para tu primer pedido.
+        ${introText}${giftText}
       </p>
-
-      <!-- Welcome Gift Section -->
-      <div style="background: #FFF7ED; border: 2px dashed #ffedd5; border-radius: 20px; padding: 24px; margin-bottom: 32px;">
-        <p style="color: #c2410c; font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: 1.5px; margin: 0 0 8px;">TU REGALO (-${percent}%)</p>
-        <div style="color: #ea580c; font-size: 32px; font-weight: 900; margin-bottom: 8px;">${promoCode}</div>
-        <p style="color: #9a3412; font-size: 14px; font-weight: bold; margin: 0 0 4px;">
-          * Mínimo de pedido: <strong>20€</strong>
-        </p>
-        <p style="color: #9a3412; font-size: 14px; font-weight: bold; margin: 0;">
-          Válido solo durante <strong>7 días</strong>
-        </p>
-      </div>
+${giftSection}
 
       <!-- CTA Button -->
       <a href="${menuUrl}" style="display:inline-block;background:#ea580c;color:#ffffff;padding:18px 40px;border-radius:18px;text-decoration:none;font-weight:900;font-size:16px;box-shadow:0 8px 25px rgba(234,88,12,0.25);margin-bottom:32px;">

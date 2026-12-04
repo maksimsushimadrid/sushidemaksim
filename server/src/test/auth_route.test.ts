@@ -79,13 +79,15 @@ describe('POST /api/auth/login — Security & Auth', () => {
         expect(res.json.error).toBe('Email o contraseña incorrectos');
     });
 
-    it('returns 403 if account is not verified', async () => {
+    it('auto-verifies legacy unverified account on valid password login', async () => {
         mockTables({
             users: {
                 data: {
                     id: USER_ID,
                     email: 'unverified@example.com',
+                    name: 'Legacy User',
                     is_verified: false,
+                    role: 'customer',
                     password_hash: await bcrypt.hash('Password123!', 4),
                 },
             },
@@ -95,8 +97,9 @@ describe('POST /api/auth/login — Security & Auth', () => {
             body: { email: 'unverified@example.com', password: 'Password123!' },
         });
 
-        expect(res.status).toBe(403);
-        expect(res.json.error).toContain('activa tu cuenta');
+        expect(res.status).toBe(200);
+        expect(res.json.token).toBeDefined();
+        expect(res.json.user.email).toBe('unverified@example.com');
     });
 
     it('returns generic 401 on incorrect password (same error message as unknown email)', async () => {
@@ -145,6 +148,55 @@ describe('POST /api/auth/login — Security & Auth', () => {
         expect(res.text).not.toContain(passwordHash);
         expect(res.json.password_hash).toBeUndefined();
         expect(res.json.user.password_hash).toBeUndefined();
+    });
+});
+
+describe('POST /api/auth/register — Instant Glovo-style registration', () => {
+    it('creates a verified account, returns JWT immediately, and issues welcome promo code', async () => {
+        let usersCallCount = 0;
+        (supabase.from as any).mockImplementation((table: string) => {
+            if (table === 'users') {
+                usersCallCount += 1;
+                if (usersCallCount === 1) {
+                    return mockQuery({ data: null });
+                }
+                return mockQuery({
+                    data: {
+                        id: USER_ID,
+                        name: 'Nuevo Cliente',
+                        email: 'nuevo@example.com',
+                        phone: '+34612345678',
+                        role: 'customer',
+                        is_verified: true,
+                        avatar: '🍣',
+                    },
+                });
+            }
+            if (table === 'site_settings') {
+                return mockQuery({
+                    data: [
+                        { key: 'loyalty_registration_bonus_enabled', value: 'true' },
+                        { key: 'loyalty_registration_bonus_percent', value: '10' },
+                    ],
+                });
+            }
+            return mockQuery({ data: {} });
+        });
+
+        const res = await server.request('POST', '/api/auth/register', {
+            body: {
+                name: 'Nuevo Cliente',
+                email: 'nuevo@example.com',
+                phone: '+34612345678',
+                password: 'Password123!',
+            },
+        });
+
+        expect(res.status).toBe(201);
+        expect(res.json.success).toBe(true);
+        expect(res.json.token).toBeDefined();
+        expect(res.json.user.email).toBe('nuevo@example.com');
+        expect(res.json.promoCode).toMatch(/^NUEVO10-/);
     });
 });
 

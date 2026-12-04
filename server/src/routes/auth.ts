@@ -14,7 +14,7 @@ import {
     googleAuthSchema,
 } from '../schemas/user.schema.js';
 
-import { sendVerificationEmail, sendGoogleWelcomeEmail } from '../utils/email.js';
+import { sendGoogleWelcomeEmail } from '../utils/email.js';
 import { authLimiter, strictLimiter } from '../middleware/rateLimiters.js';
 import { formatUser, calculateUserStats } from '../utils/helpers.js';
 
@@ -36,13 +36,7 @@ router.post(
     authLimiter,
     validateResource(registerSchema),
     asyncHandler(async (req, res: Response) => {
-        const { name, email, phone, password, redirectTo: rawRedirectTo } = req.body;
-        const redirectTo =
-            typeof rawRedirectTo === 'string' &&
-            rawRedirectTo.startsWith('/') &&
-            !rawRedirectTo.startsWith('//')
-                ? rawRedirectTo
-                : undefined;
+        const { name, email, phone, password } = req.body;
 
         const { data: existing } = await supabase
             .from('users')
@@ -51,41 +45,6 @@ router.post(
             .single();
 
         if (existing) {
-            // If the user is unverified, resend the verification email
-            if (!existing.is_verified && !existing.deleted_at) {
-                console.log(`📧 [REGISTER] Resending verification email to ${email}...`);
-                const verificationToken = jwt.sign(
-                    { userId: existing.id, purpose: 'email_verification' },
-                    config.jwtSecret,
-                    { expiresIn: '24h' }
-                );
-
-                // Fetch registration settings for the promo code
-                const { data: promo } = await supabase
-                    .from('promo_codes')
-                    .select('code, discount_percentage')
-                    .eq('user_id', existing.id)
-                    .eq('is_used', false)
-                    .order('created_at', { ascending: false })
-                    .limit(1)
-                    .maybeSingle();
-
-                await sendVerificationEmail(
-                    existing.email,
-                    existing.name,
-                    verificationToken,
-                    promo?.code || '',
-                    promo?.discount_percentage || 10,
-                    redirectTo
-                );
-
-                return res.status(200).json({
-                    success: true,
-                    message:
-                        'Ya existe una cuenta con este email. Hemos reenviado el enlace de activación.',
-                });
-            }
-
             // If the existing user is NOT archived, block registration
             if (!existing.deleted_at) {
                 return res.status(409).json({ error: 'Ya existe una cuenta con este email' });
@@ -150,19 +109,13 @@ router.post(
                 phone: phone?.trim() || '',
                 password_hash: passwordHash,
                 avatar: randomAvatar,
+                is_verified: true,
                 last_seen_at: new Date().toISOString(),
             })
             .select()
             .single();
 
         if (insertError) throw insertError;
-
-        // Generate verification token (JWT)
-        const verificationToken = jwt.sign(
-            { userId: newUser.id, purpose: 'email_verification' },
-            config.jwtSecret,
-            { expiresIn: '24h' }
-        );
 
         // Fetch registration settings
         const { data: settingsData } = await supabase
@@ -181,7 +134,7 @@ router.post(
 
         let promoCode = '';
         if (regEnabled) {
-            // Create welcome promo code (valid for 1 day)
+            // Create welcome promo code
             const promoSuffix = Math.random().toString(36).substring(2, 7).toUpperCase();
             promoCode = `NUEVO${regPercent}-${promoSuffix}`;
 
@@ -193,30 +146,34 @@ router.post(
             });
         }
 
-        const verificationLink = `${config.frontendUrl}/verify?token=${verificationToken}${redirectTo ? `&redirectTo=${encodeURIComponent(redirectTo)}` : ''}`;
+        // Glovo-style instant login: issue session JWT immediately without blocking on email click
+        const token = jwt.sign({ userId: newUser.id }, config.jwtSecret, {
+            expiresIn: config.jwtExpiresIn,
+        });
+        setTokenCookie(res, token);
 
-        // Send verification email
+        // Send welcome email with promo code (non-blocking if SMTP fails)
         try {
-            console.log(`📡 [REGISTER] Attempting to send email to ${newUser.email}...`);
-            await sendVerificationEmail(
+            console.log(`📡 [REGISTER] Sending welcome email to ${newUser.email}...`);
+            await sendGoogleWelcomeEmail(
                 newUser.email,
                 newUser.name,
-                verificationToken,
                 promoCode,
                 regPercent,
-                redirectTo
+                token,
+                false
             );
-            console.log(`✅ [REGISTER] Verification email SENT to ${newUser.email}`);
+            console.log(`✅ [REGISTER] Welcome email SENT to ${newUser.email}`);
         } catch (e: any) {
-            console.error('❌ [REGISTER] SMTP ERROR:', e.message || e);
-            console.warn(
-                `\n🔑 [TESTING / FALLBACK] Link de activación manual:\n${verificationLink}\n`
-            );
+            console.error('❌ [REGISTER] Welcome email error:', e.message || e);
         }
 
         res.status(201).json({
             success: true,
-            message: 'Usuario registrado. Por favor, verifica tu email.',
+            token,
+            user: formatUser(newUser),
+            ...(promoCode ? { promoCode } : {}),
+            message: '¡Cuenta creada con éxito!',
         });
     })
 );
@@ -373,22 +330,24 @@ router.post(
             return res.status(401).json({ error: 'Email o contraseña incorrectos' });
         }
 
-        if (user.is_verified === false) {
-            return res.status(403).json({
-                error: 'Por favor, activa tu cuenta. Revisa tu email para el enlace de confirmación.',
-            });
-        }
-
-        // Reactivate account if it was marked for deletion
-        let wasDeleted = false;
-        if (user.deleted_at) {
-            await supabase.from('users').update({ deleted_at: null }).eq('id', user.id);
-            wasDeleted = true;
-        }
-
         const passwordMatch = await bcrypt.compare(password, user.password_hash);
         if (!passwordMatch) {
             return res.status(401).json({ error: 'Email o contraseña incorrectos' });
+        }
+
+        // Reactivate archived account and auto-verify legacy unverified accounts on valid login
+        let wasDeleted = false;
+        const userUpdates: Record<string, unknown> = {};
+        if (user.deleted_at) {
+            userUpdates.deleted_at = null;
+            wasDeleted = true;
+        }
+        if (user.is_verified === false) {
+            userUpdates.is_verified = true;
+            user.is_verified = true;
+        }
+        if (Object.keys(userUpdates).length > 0) {
+            await supabase.from('users').update(userUpdates).eq('id', user.id);
         }
 
         const token = jwt.sign({ userId: user.id }, config.jwtSecret, {

@@ -30,12 +30,39 @@ test.describe('Authentication Flow', () => {
         await page.goto('/');
     });
 
-    test('SUCCESS: should register and see the welcome message', async ({ page }) => {
-        await page.route('**/api/auth/me', route =>
-            route.fulfill({ status: 401, body: '{"error":"No"}' })
-        );
+    test('SUCCESS: should register and log in immediately', async ({ page }) => {
+        await page.route('**/api/auth/me', async route => {
+            const h = route.request().headers();
+            if (h['authorization'] || h['Authorization']) {
+                await route.fulfill({
+                    status: 200,
+                    contentType: 'application/json',
+                    body: JSON.stringify({
+                        user: {
+                            id: 1,
+                            name: 'Pavel Tester',
+                            email: 'test@test.com',
+                            role: 'user',
+                            addresses: [],
+                            createdAt: new Date().toISOString(),
+                        },
+                    }),
+                });
+            } else {
+                await route.fulfill({ status: 401, body: '{"error":"No"}' });
+            }
+        });
         await page.route('**/api/auth/register', route =>
-            route.fulfill({ status: 200, body: '{"success":true}' })
+            route.fulfill({
+                status: 201,
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    success: true,
+                    token: 'fake-register-jwt',
+                    promoCode: 'NUEVO10-TEST1',
+                    user: { id: 1, name: 'Pavel Tester', email: 'test@test.com' },
+                }),
+            })
         );
 
         await page
@@ -48,7 +75,7 @@ test.describe('Authentication Flow', () => {
         await page.getByPlaceholder(/tu@email.com/i).fill(`test-${Date.now()}@test.com`);
         await page.getByPlaceholder(/Crea una contraseña segura/i).fill('password123!');
         await page.getByRole('button', { name: /Crear cuenta/i }).click();
-        await expect(page.getByText(/VERIFICA TU EMAIL/i).first()).toBeVisible({
+        await expect(page.getByText(/NUEVO10-TEST1|Bienvenido/i).first()).toBeVisible({
             timeout: 20000,
         });
     });

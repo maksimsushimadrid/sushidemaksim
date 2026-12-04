@@ -64,9 +64,13 @@ describe('useAuth hook', () => {
         expect(localStorage.getItem('sushi_token')).toBe('mock-token');
     });
 
-    it('should handle registration', async () => {
+    it('should handle registration and log user in immediately', async () => {
         const mockUser = { id: 2, name: 'New User' };
-        vi.mocked(api.post).mockResolvedValue({ token: 'new-token', user: mockUser });
+        vi.mocked(api.post).mockResolvedValue({
+            token: 'new-token',
+            user: mockUser,
+            promoCode: 'NUEVO10-XYZ12',
+        });
         vi.mocked(api.get).mockResolvedValue({ user: mockUser });
 
         const { result } = renderHook(() => useAuth(), { wrapper });
@@ -74,10 +78,11 @@ describe('useAuth hook', () => {
         await act(async () => {
             const res = await result.current.register('New User', 'new@test.com', '123456', 'pass');
             expect(res.success).toBe(true);
+            expect(res.promoCode).toBe('NUEVO10-XYZ12');
         });
 
-        expect(result.current.user).toBeNull();
-        expect(localStorage.getItem('sushi_token')).toBeNull();
+        expect(localStorage.getItem('sushi_token')).toBe('new-token');
+        expect(localStorage.getItem('sushi_logged_in')).toBe('true');
     });
 
     it('should logout and clear state', async () => {
