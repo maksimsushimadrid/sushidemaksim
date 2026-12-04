@@ -33,6 +33,14 @@ import { useMagicLogin } from './hooks/useMagicLogin';
 import { useScreenSwipeNavigation } from './hooks/useScreenSwipeNavigation';
 import { safeReload } from './utils/reload';
 
+// Catch Vite preload/dynamic-import errors after deployments before React ErrorBoundary
+if (typeof window !== 'undefined') {
+    window.addEventListener('vite:preloadError', event => {
+        event.preventDefault();
+        safeReload('vite:preloadError');
+    });
+}
+
 // Lazy-loaded pages with retry logic
 const lazyRetry = (componentImport: () => Promise<{ default: React.ComponentType<any> }>) => {
     return lazy(async () => {

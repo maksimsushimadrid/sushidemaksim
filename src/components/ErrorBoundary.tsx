@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from 'react';
-import { safeReload } from '../utils/reload';
+import { safeReload, forceCleanNavigate } from '../utils/reload';
 
 interface Props {
     children: ReactNode;
@@ -10,6 +10,18 @@ interface State {
     errorType: string | null;
 }
 
+function isChunkLoadError(error: Error): boolean {
+    const msg = (error.message || '').toLowerCase();
+    return (
+        error.name === 'ChunkLoadError' ||
+        msg.includes('loading chunk') ||
+        msg.includes('failed to fetch dynamically imported module') ||
+        msg.includes('importing a module script failed') ||
+        msg.includes('error loading dynamically imported module') ||
+        msg.includes('unable to preload css')
+    );
+}
+
 export default class ErrorBoundary extends Component<Props, State> {
     public state: State = {
         hasError: false,
@@ -17,8 +29,8 @@ export default class ErrorBoundary extends Component<Props, State> {
     };
 
     public static getDerivedStateFromError(error: Error): State {
-        // If it's a chunk load error, we can handle it specifically
-        if (error.name === 'ChunkLoadError' || error.message.includes('Loading chunk')) {
+        // If it's a chunk load error (Webpack or Vite dynamic import), handle it specifically
+        if (isChunkLoadError(error)) {
             return { hasError: true, errorType: 'chunk' };
         }
         return { hasError: true, errorType: 'general' };
@@ -27,13 +39,13 @@ export default class ErrorBoundary extends Component<Props, State> {
     public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
         console.error('Uncaught error:', error, errorInfo);
 
-        // Auto-refresh on chunk errors – often fixes issues after a new deployment
-        if (error.name === 'ChunkLoadError' || error.message.includes('Loading chunk')) {
+        // Auto-refresh on chunk errors – fixes stale asset hashes after a new deployment
+        if (isChunkLoadError(error)) {
             console.warn('ChunkLoadError detected. Attempting to refresh page via safeReload...');
             const reloaded = safeReload(`ChunkLoadError: ${error.message}`);
             if (!reloaded) {
-                // If safeReload decided not to reload (limit reached), we show the error UI
-                this.setState({ hasError: true });
+                // If safeReload decided not to reload (limit reached), show fallback UI with clean reload button
+                this.setState({ hasError: true, errorType: 'general' });
             }
         }
     }
@@ -66,7 +78,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                             tus sushis están a salvo.
                         </p>
                         <button
-                            onClick={() => (window.location.href = '/')}
+                            onClick={() => forceCleanNavigate('/')}
                             className="w-full py-4 bg-orange-600 text-white rounded-2xl font-black text-sm hover:bg-orange-700 transition-all shadow-xl shadow-orange-100"
                         >
                             Volver al inicio

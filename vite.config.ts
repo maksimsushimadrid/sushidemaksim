@@ -19,7 +19,7 @@ export default defineConfig({
             },
         },
         VitePWA({
-            registerType: 'prompt',
+            registerType: 'autoUpdate',
             includeAssets: [
                 'favicon.ico',
                 'logo.svg',
@@ -60,6 +60,9 @@ export default defineConfig({
             },
             workbox: {
                 importScripts: ['/notifications-sw.js'],
+                cleanupOutdatedCaches: true,
+                skipWaiting: true,
+                clientsClaim: true,
                 maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
                 globPatterns: ['**/*.{js,css,html,ico,svg}'],
                 globIgnores: [
