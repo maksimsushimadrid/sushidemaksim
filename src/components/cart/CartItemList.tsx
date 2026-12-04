@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Trash2, Minus, Plus, X, Users, ChevronDown, Beer } from 'lucide-react';
 import { getOptimizedImageUrl } from '../../utils/images';
 import SafeImage from '../common/SafeImage';
@@ -53,7 +54,10 @@ export default function CartItemList({
     quickDrinks = [],
     onQuickAddDrink,
 }: CartItemListProps) {
+    const [quickAddStarted, setQuickAddStarted] = useState(false);
     const hasDrinksInCart = items.some(item => item.category === 'bebidas');
+    const showQuickDrinks =
+        (!hasDrinksInCart || quickAddStarted) && quickDrinks.length > 0 && Boolean(onQuickAddDrink);
     const subtotal = items.reduce(
         (sum, item) => sum + (item.isGift ? 0 : item.price * item.quantity),
         0
@@ -457,55 +461,82 @@ export default function CartItemList({
                         </div>
                     </div>
 
-                    {/* Quick Drinks Upsell (shown only when no drinks are in the cart yet) */}
-                    {!hasDrinksInCart && quickDrinks.length > 0 && onQuickAddDrink && (
+                    {/* Quick Drinks Upsell (stays open while user is adding drinks so they can pick multiple) */}
+                    {showQuickDrinks && onQuickAddDrink && (
                         <div className="pt-3.5 border-t border-gray-200/70">
-                            <div className="flex items-center gap-2 mb-2.5">
-                                <div className="w-7 h-7 shrink-0 flex items-center justify-center bg-orange-50 rounded-lg text-orange-600">
-                                    <Beer size={14} strokeWidth={2.5} />
+                            <div className="flex items-center justify-between gap-2 mb-2.5">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-7 h-7 shrink-0 flex items-center justify-center bg-orange-50 rounded-lg text-orange-600">
+                                        <Beer size={14} strokeWidth={2.5} />
+                                    </div>
+                                    <p className="text-[10px] sm:text-xs font-black text-gray-900 m-0 uppercase tracking-wide">
+                                        ¿Añadimos alguna bebida?
+                                    </p>
                                 </div>
-                                <p className="text-[10px] sm:text-xs font-black text-gray-900 m-0 uppercase tracking-wide">
-                                    ¿Añadimos alguna bebida?
-                                </p>
+                                {quickAddStarted && hasDrinksInCart && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setQuickAddStarted(false)}
+                                        aria-label="Cerrar sugerencias de bebidas"
+                                        className="w-6 h-6 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors cursor-pointer"
+                                    >
+                                        <X size={14} strokeWidth={2.5} />
+                                    </button>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
-                                {quickDrinks.map(drink => (
-                                    <button
-                                        key={drink.id}
-                                        type="button"
-                                        onClick={() => {
-                                            triggerHaptic();
-                                            onQuickAddDrink(drink);
-                                        }}
-                                        className="group flex flex-col items-center text-center p-2 sm:p-2.5 bg-white hover:bg-orange-50/40 rounded-xl border border-gray-100 hover:border-orange-200 shadow-xs hover:shadow-sm transition-all active:scale-95 cursor-pointer"
-                                    >
-                                        <div className="relative w-14 h-14 sm:w-16 sm:h-16 mb-1.5">
-                                            <div className="w-full h-full rounded-xl overflow-hidden bg-gray-50 border border-gray-100 flex items-center justify-center">
-                                                <SafeImage
-                                                    src={drink.image}
-                                                    alt={drink.name}
-                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                    getOptimizedUrl={(url: string) =>
-                                                        getOptimizedImageUrl(url, 256)
-                                                    }
-                                                    fallbackContent={
-                                                        <span className="text-xl">🥤</span>
-                                                    }
-                                                />
+                                {quickDrinks.map(drink => {
+                                    const inCartQty = items
+                                        .filter(i => Number(i.id) === drink.id)
+                                        .reduce((sum, i) => sum + i.quantity, 0);
+                                    return (
+                                        <button
+                                            key={drink.id}
+                                            type="button"
+                                            onClick={() => {
+                                                triggerHaptic();
+                                                setQuickAddStarted(true);
+                                                onQuickAddDrink(drink);
+                                            }}
+                                            className={`group flex flex-col items-center text-center p-2 sm:p-2.5 rounded-xl border shadow-xs hover:shadow-sm transition-all active:scale-95 cursor-pointer ${
+                                                inCartQty > 0
+                                                    ? 'bg-orange-50/50 border-orange-300'
+                                                    : 'bg-white hover:bg-orange-50/40 border-gray-100 hover:border-orange-200'
+                                            }`}
+                                        >
+                                            <div className="relative w-14 h-14 sm:w-16 sm:h-16 mb-1.5">
+                                                <div className="w-full h-full rounded-xl overflow-hidden bg-gray-50 border border-gray-100 flex items-center justify-center">
+                                                    <SafeImage
+                                                        src={drink.image}
+                                                        alt={drink.name}
+                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                        getOptimizedUrl={(url: string) =>
+                                                            getOptimizedImageUrl(url, 256)
+                                                        }
+                                                        fallbackContent={
+                                                            <span className="text-xl">🥤</span>
+                                                        }
+                                                    />
+                                                </div>
+                                                {inCartQty > 0 && (
+                                                    <span className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-orange-600 text-white text-[10px] font-black flex items-center justify-center shadow-sm border-2 border-white tabular-nums">
+                                                        {inCartQty}
+                                                    </span>
+                                                )}
+                                                <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-gray-900 group-hover:bg-orange-600 text-white flex items-center justify-center shadow-md border-2 border-white transition-colors">
+                                                    <Plus size={12} strokeWidth={3} />
+                                                </span>
                                             </div>
-                                            <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-gray-900 group-hover:bg-orange-600 text-white flex items-center justify-center shadow-md border-2 border-white transition-colors">
-                                                <Plus size={12} strokeWidth={3} />
+                                            <span className="text-[10px] sm:text-[11px] font-extrabold text-gray-900 leading-tight line-clamp-2">
+                                                {drink.name}
                                             </span>
-                                        </div>
-                                        <span className="text-[10px] sm:text-[11px] font-extrabold text-gray-900 leading-tight line-clamp-2">
-                                            {drink.name}
-                                        </span>
-                                        <span className="text-[10px] sm:text-xs font-black text-orange-600 mt-0.5 tabular-nums">
-                                            {drink.price.toFixed(2).replace('.', ',')} €
-                                        </span>
-                                    </button>
-                                ))}
+                                            <span className="text-[10px] sm:text-xs font-black text-orange-600 mt-0.5 tabular-nums">
+                                                {drink.price.toFixed(2).replace('.', ',')} €
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}
