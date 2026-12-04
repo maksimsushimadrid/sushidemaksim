@@ -1413,14 +1413,156 @@ export default function AdminOrders({
                                                                 itemsSubtotal - orderSubtotal;
 
                                                             if (globalDiscount > 0.05) {
+                                                                const promoTagMatch =
+                                                                    order.notes?.match(
+                                                                        /\[PROMO:\s*([^\]]+)\]/i
+                                                                    );
+                                                                const rawPromoTag =
+                                                                    promoTagMatch?.[1]?.trim() ||
+                                                                    '';
+                                                                const codeFromTag = rawPromoTag
+                                                                    .split(/\s+/)[0]
+                                                                    ?.toUpperCase();
+                                                                const pctFromTag =
+                                                                    rawPromoTag.match(
+                                                                        /\((-?\d+%)\)/
+                                                                    )?.[1];
+                                                                const resolvedCode = (
+                                                                    order.promoCode ||
+                                                                    codeFromTag ||
+                                                                    ''
+                                                                )
+                                                                    .trim()
+                                                                    .toUpperCase();
+                                                                const coinsUsed = Number(
+                                                                    order.coinsSpent || 0
+                                                                );
+                                                                const approxPct =
+                                                                    itemsSubtotal > 0
+                                                                        ? Math.round(
+                                                                              (globalDiscount /
+                                                                                  itemsSubtotal) *
+                                                                                  100
+                                                                          )
+                                                                        : 0;
+
+                                                                const getPromoTypeLabel = (
+                                                                    code: string
+                                                                ) => {
+                                                                    if (!code) return '';
+                                                                    if (
+                                                                        code.startsWith('NUEVO') ||
+                                                                        code.startsWith('NEW')
+                                                                    ) {
+                                                                        return language === 'ru'
+                                                                            ? 'Приветственный'
+                                                                            : 'Bienvenida';
+                                                                    }
+                                                                    if (code === 'VECINOS') {
+                                                                        return language === 'ru'
+                                                                            ? 'Соседи'
+                                                                            : 'Vecinos';
+                                                                    }
+                                                                    if (
+                                                                        code.startsWith('LOYALTY')
+                                                                    ) {
+                                                                        return language === 'ru'
+                                                                            ? 'Лояльность'
+                                                                            : 'Fidelidad';
+                                                                    }
+                                                                    if (code.startsWith('REF-')) {
+                                                                        return language === 'ru'
+                                                                            ? 'Реферальный'
+                                                                            : 'Referido';
+                                                                    }
+                                                                    if (code.startsWith('BDAY')) {
+                                                                        return language === 'ru'
+                                                                            ? 'День рождения'
+                                                                            : 'Cumpleaños';
+                                                                    }
+                                                                    if (
+                                                                        code.startsWith('SPECIAL')
+                                                                    ) {
+                                                                        return language === 'ru'
+                                                                            ? 'Спецкод'
+                                                                            : 'Especial';
+                                                                    }
+                                                                    if (
+                                                                        code.startsWith('DESSERT')
+                                                                    ) {
+                                                                        return language === 'ru'
+                                                                            ? 'Подарок'
+                                                                            : 'Regalo';
+                                                                    }
+                                                                    return '';
+                                                                };
+
+                                                                const promoTypeLabel =
+                                                                    getPromoTypeLabel(resolvedCode);
+
                                                                 return (
                                                                     <div className="flex items-center justify-between gap-3 py-3 border-t border-dashed border-gray-100 px-3">
-                                                                        <div className="flex items-center gap-3">
+                                                                        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                                                                             <span className="text-[11px] font-black text-green-600 uppercase tracking-widest">
                                                                                 {t.discount}
                                                                             </span>
+                                                                            {resolvedCode && (
+                                                                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-green-50 border border-green-200/80 text-[10px] font-extrabold text-green-700">
+                                                                                    <span className="font-mono">
+                                                                                        {
+                                                                                            resolvedCode
+                                                                                        }
+                                                                                    </span>
+                                                                                    {pctFromTag ? (
+                                                                                        <span>
+                                                                                            (
+                                                                                            {
+                                                                                                pctFromTag
+                                                                                            }
+                                                                                            )
+                                                                                        </span>
+                                                                                    ) : approxPct >
+                                                                                          0 &&
+                                                                                      coinsUsed ===
+                                                                                          0 ? (
+                                                                                        <span>
+                                                                                            (-
+                                                                                            {
+                                                                                                approxPct
+                                                                                            }
+                                                                                            %)
+                                                                                        </span>
+                                                                                    ) : null}
+                                                                                    {promoTypeLabel && (
+                                                                                        <span className="text-green-600/80 font-bold">
+                                                                                            ·{' '}
+                                                                                            {
+                                                                                                promoTypeLabel
+                                                                                            }
+                                                                                        </span>
+                                                                                    )}
+                                                                                </span>
+                                                                            )}
+                                                                            {coinsUsed > 0 && (
+                                                                                <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-[10px] font-extrabold text-amber-700">
+                                                                                    Maksim Coins (-
+                                                                                    {formatCurrency(
+                                                                                        coinsUsed
+                                                                                    )}
+                                                                                    )
+                                                                                </span>
+                                                                            )}
+                                                                            {!resolvedCode &&
+                                                                                coinsUsed === 0 &&
+                                                                                approxPct > 0 && (
+                                                                                    <span className="text-[10px] font-bold text-green-600/80">
+                                                                                        (-
+                                                                                        {approxPct}
+                                                                                        %)
+                                                                                    </span>
+                                                                                )}
                                                                         </div>
-                                                                        <span className="text-[12px] font-black text-green-600 tabular-nums">
+                                                                        <span className="text-[12px] font-black text-green-600 tabular-nums shrink-0">
                                                                             -
                                                                             {formatCurrency(
                                                                                 globalDiscount
