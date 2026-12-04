@@ -1,8 +1,17 @@
-import { Trash2, Minus, Plus, X, Users, ChevronDown } from 'lucide-react';
+import { Trash2, Minus, Plus, X, Users, ChevronDown, Beer } from 'lucide-react';
 import { getOptimizedImageUrl } from '../../utils/images';
 import SafeImage from '../common/SafeImage';
 import { CartItem } from '../../types';
 import { triggerHaptic } from '../../utils/haptics';
+
+export interface QuickDrinkItem {
+    id: number;
+    name: string;
+    description: string;
+    price: number;
+    image: string;
+    category: string;
+}
 
 interface CartItemListProps {
     items: CartItem[];
@@ -23,6 +32,8 @@ interface CartItemListProps {
     promoDiscount?: number | null;
     tipAmount?: number;
     coinsSpent?: number;
+    quickDrinks?: QuickDrinkItem[];
+    onQuickAddDrink?: (drink: QuickDrinkItem) => void;
 }
 
 export default function CartItemList({
@@ -39,7 +50,10 @@ export default function CartItemList({
     promoDiscount,
     tipAmount = 0,
     coinsSpent = 0,
+    quickDrinks = [],
+    onQuickAddDrink,
 }: CartItemListProps) {
+    const hasDrinksInCart = items.some(item => item.category === 'bebidas');
     const subtotal = items.reduce(
         (sum, item) => sum + (item.isGift ? 0 : item.price * item.quantity),
         0
@@ -442,6 +456,59 @@ export default function CartItemList({
                             </button>
                         </div>
                     </div>
+
+                    {/* Quick Drinks Upsell (shown only when no drinks are in the cart yet) */}
+                    {!hasDrinksInCart && quickDrinks.length > 0 && onQuickAddDrink && (
+                        <div className="pt-3.5 border-t border-gray-200/70">
+                            <div className="flex items-center gap-2 mb-2.5">
+                                <div className="w-7 h-7 shrink-0 flex items-center justify-center bg-orange-50 rounded-lg text-orange-600">
+                                    <Beer size={14} strokeWidth={2.5} />
+                                </div>
+                                <p className="text-[10px] sm:text-xs font-black text-gray-900 m-0 uppercase tracking-wide">
+                                    ¿Añadimos alguna bebida?
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2 sm:gap-2.5">
+                                {quickDrinks.map(drink => (
+                                    <button
+                                        key={drink.id}
+                                        type="button"
+                                        onClick={() => {
+                                            triggerHaptic();
+                                            onQuickAddDrink(drink);
+                                        }}
+                                        className="group flex flex-col items-center text-center p-2 sm:p-2.5 bg-white hover:bg-orange-50/40 rounded-xl border border-gray-100 hover:border-orange-200 shadow-xs hover:shadow-sm transition-all active:scale-95 cursor-pointer"
+                                    >
+                                        <div className="relative w-14 h-14 sm:w-16 sm:h-16 mb-1.5">
+                                            <div className="w-full h-full rounded-xl overflow-hidden bg-gray-50 border border-gray-100 flex items-center justify-center">
+                                                <SafeImage
+                                                    src={drink.image}
+                                                    alt={drink.name}
+                                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                    getOptimizedUrl={(url: string) =>
+                                                        getOptimizedImageUrl(url, 256)
+                                                    }
+                                                    fallbackContent={
+                                                        <span className="text-xl">🥤</span>
+                                                    }
+                                                />
+                                            </div>
+                                            <span className="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-gray-900 group-hover:bg-orange-600 text-white flex items-center justify-center shadow-md border-2 border-white transition-colors">
+                                                <Plus size={12} strokeWidth={3} />
+                                            </span>
+                                        </div>
+                                        <span className="text-[10px] sm:text-[11px] font-extrabold text-gray-900 leading-tight line-clamp-2">
+                                            {drink.name}
+                                        </span>
+                                        <span className="text-[10px] sm:text-xs font-black text-orange-600 mt-0.5 tabular-nums">
+                                            {drink.price.toFixed(2).replace('.', ',')} €
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>

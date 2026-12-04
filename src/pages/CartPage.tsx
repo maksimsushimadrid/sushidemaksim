@@ -85,6 +85,7 @@ export default function CartPage() {
     const [addedItems, setAddedItems] = useState<Set<number>>(new Set());
 
     const [suggestions, setSuggestions] = useState<MenuItem[]>([]);
+    const [quickDrinks, setQuickDrinks] = useState<MenuItem[]>([]);
     const [popularItems, setPopularItems] = useState<MenuItem[]>([]);
     const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false);
     const [isLoadingPopular, setIsLoadingPopular] = useState(false);
@@ -297,18 +298,40 @@ export default function CartPage() {
     }, [todayStr, tomorrowStr, isScheduled, scheduledDate, isTodayClosed, methods]);
 
     const loadSuggestions = useCallback(async () => {
-        if (suggestions.length > 0) return;
+        if (suggestions.length > 0 && quickDrinks.length > 0) return;
 
         setIsLoadingSuggestions(true);
         try {
-            const data = await api.get('/menu?category=postre');
-            setSuggestions(data.items || []);
+            const [dessertsData, drinksData] = await Promise.all([
+                suggestions.length === 0 ? api.get('/menu?category=postre') : Promise.resolve(null),
+                quickDrinks.length === 0
+                    ? api.get('/menu?category=bebidas')
+                    : Promise.resolve(null),
+            ]);
+
+            if (dessertsData) {
+                setSuggestions(dessertsData.items || []);
+            }
+
+            if (drinksData) {
+                const allDrinks: MenuItem[] = drinksData.items || [];
+                const pickDrink = (matcher: (name: string) => boolean) =>
+                    allDrinks.find(d => matcher(d.name.toLowerCase()));
+
+                const orderedDrinks = [
+                    pickDrink(n => n.includes('coca-cola') || n.includes('coca cola')),
+                    pickDrink(n => n.includes('artesana')),
+                    pickDrink(n => n.includes('0,33') || n.includes('0.33')),
+                ].filter((d): d is MenuItem => Boolean(d));
+
+                setQuickDrinks(orderedDrinks);
+            }
         } catch (err) {
             console.error('Failed to load suggestions', err);
         } finally {
             setIsLoadingSuggestions(false);
         }
-    }, [suggestions.length]);
+    }, [suggestions.length, quickDrinks.length]);
 
     const filteredSuggestions = useMemo(() => {
         return suggestions.filter(
@@ -1068,6 +1091,8 @@ export default function CartPage() {
                                     promoDiscount={promoDiscount}
                                     tipAmount={tipAmount}
                                     coinsSpent={coinsSpent}
+                                    quickDrinks={quickDrinks}
+                                    onQuickAddDrink={drink => handleAddToCart(drink, 1, false)}
                                 />
 
                                 <DeliveryForm
