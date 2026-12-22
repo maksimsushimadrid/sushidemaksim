@@ -22,6 +22,11 @@ import { HeroSection } from '../components/home/HeroSection';
 import { Marquee } from '../components/home/Marquee';
 
 // Lazy loaded below-the-fold sections for startup optimization
+const MenuDelDiaSection = lazy(() =>
+    import('../components/home/MenuDelDiaSection').then(m => ({
+        default: m.MenuDelDiaSection,
+    }))
+);
 const PressSection = lazy(() =>
     import('../components/home/PressSection').then(m => ({ default: m.PressSection }))
 );
@@ -287,6 +292,9 @@ export default function HomePage() {
             <div className="bg-black">
                 <HeroSection />
                 <Marquee />
+                <Suspense fallback={null}>
+                    <MenuDelDiaSection />
+                </Suspense>
                 <Suspense fallback={null}>
                     <SpecialAnnouncements />
                 </Suspense>

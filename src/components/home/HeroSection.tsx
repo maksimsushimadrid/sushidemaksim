@@ -3,6 +3,7 @@ import { ArrowRight, Star, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useRef } from 'react';
 import { useSettings } from '../../hooks/queries/useSettings';
+import { triggerHaptic } from '../../utils/haptics';
 
 const REVIEWS = [
     {
@@ -221,6 +222,33 @@ export function HeroSection() {
                     </video>
                 )}
             </div>
+
+            {/* Tilted Menú del Día Banner */}
+            <button
+                type="button"
+                onClick={() => {
+                    triggerHaptic();
+                    document
+                        .getElementById('menu-del-dia')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }}
+                aria-label="Ver Menú del día para dos personas"
+                className="group absolute top-[78px] sm:top-[92px] md:top-[128px] lg:top-[136px] -inset-x-4 z-30 -rotate-[2.5deg] md:-rotate-[1.5deg] bg-gradient-to-r from-orange-600/95 via-amber-500/95 to-orange-600/95 hover:from-orange-500 hover:via-amber-400 hover:to-orange-500 text-white py-2 sm:py-2.5 px-6 border-y-2 border-amber-200/60 shadow-[0_10px_30px_-5px_rgba(249,115,22,0.6)] backdrop-blur-md transition-all duration-300 hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+            >
+                <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 sm:gap-x-5">
+                    <span className="text-xs sm:text-sm md:text-base font-black uppercase tracking-wider drop-shadow-sm">
+                        Menú del día para dos personas
+                    </span>
+                    <span className="hidden sm:inline text-white/60 font-bold">·</span>
+                    <span className="text-[11px] sm:text-xs md:text-sm font-extrabold tracking-wide text-white/95">
+                        Sáb & Dom · 13:00–16:00
+                    </span>
+                    <span className="hidden sm:inline text-white/60 font-bold">·</span>
+                    <span className="text-xs sm:text-sm md:text-base font-black tracking-wide text-zinc-950">
+                        22€ / persona
+                    </span>
+                </div>
+            </button>
 
             <div className="relative z-20 flex flex-col items-center max-w-4xl mx-auto">
                 <motion.div
